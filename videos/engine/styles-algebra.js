@@ -118,7 +118,7 @@ function eq(t, p) {
     checkMark(W / 2 - (p.check.label ? 130 : 0), p.check.y || 1330, 110, easeOut(c), COL.green);
     if (p.check.label) txt(p.check.label, W / 2 + 90, p.check.y || 1330, 96, COL.green, { alpha: easeOut(prog(t, p.check.at + 0.3, 0.4)) });
   }
-  [p.note, p.note2].forEach(n => { if (n) txt(n.t, W / 2, n.y || 1420, fit(n.t, n.size || 58), n.color || COL.yellow, { alpha: easeOut(prog(t, n.at, 0.4)), weight: n.weight || 900 }); });
+  [p.note, p.note2, ...(p.notes || [])].forEach(n => { if (n) txt(n.t, W / 2, n.y || 1420, fit(n.t, n.size || 58), n.color || COL.yellow, { alpha: easeOut(prog(t, n.at, 0.4)), weight: n.weight || 900 }); });
 }
 
 // ---------- ויכוח בין שני תלמידים ----------
@@ -266,6 +266,7 @@ function steps(t, p) {
     const y = (p.y0 || 760) + i * gap, at = r.at;
     const a = prog(t, at, 0.45);
     if (a <= 0) return;
+    if (r.frac) { fracRow(t, r, y, size, eqX, a); return; }
     const ie = r.t.indexOf(' = ');
     const x0 = eqX - mw(r.t.slice(0, ie), size) - mw(' =', size) / 2 - mw(' ', size) / 2;
     const xc = x0 + mw(r.t, size) / 2;
@@ -289,6 +290,12 @@ function steps(t, p) {
     if (r.segs) segLine(r.segs, xc, y, size, clamp(a * 1.5), r.box ? 'rgba(255,209,102,.7)' : null);
     else txt(r.t, xc, y, size, r.box ? COL.green : '#fff', { ltr: true, alpha: clamp(a * 1.5) });
     ctx.restore();
+    // מחיקה: קו אלכסוני על איברים שמתבטלים, ומעליו התוצאה (למשל 0)
+    (r.strikes || []).forEach(([f, n]) => {
+      const sx = x0 + mw(r.t.slice(0, f), size), sw = mw(r.t.substr(f, n), size);
+      strike(sx, y, sw, size, easeOut(prog(t, r.strikeAt ?? at + 1.0, 0.5)), r.strikeColor || COL.n);
+      if (r.strikeLabel) txt(r.strikeLabel, sx + sw / 2, y - size * 0.95, size * 0.7, r.strikeColor || COL.n, { ltr: true, alpha: easeOut(prog(t, (r.strikeAt ?? at + 1.0) + 0.6, 0.35)) });
+    });
     // הצהרת כוונות
     if (r.decl) {
       const d = easeBack(prog(t, at + 1.0, 0.45));
@@ -303,9 +310,45 @@ function steps(t, p) {
       const u = easeOut(prog(t, at + 1.7, 0.6));
       if (u > 0) {
         ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 6; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(950, y + gap / 2 - 10); ctx.lineTo(950 - 860 * u, y + gap / 2 - 10); ctx.stroke(); ctx.restore();
+        ctx.beginPath(); ctx.moveTo(940, y + gap / 2 - 10); ctx.lineTo(940 - 820 * u, y + gap / 2 - 10); ctx.stroke(); ctx.restore();
       }
     }
   });
 }
-STYLES.steps = steps;
+
+function strike(x, y, w, size, a, color) {
+  if (a <= 0) return;
+  ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = Math.max(7, size * 0.09); ctx.lineCap = 'round';
+  const x1 = x - 12, y1 = y + size * 0.45, x2 = x + w + 12, y2 = y - size * 0.45;
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 + (x2 - x1) * a, y1 + (y2 - y1) * a); ctx.stroke(); ctx.restore();
+}
+// שורת שברים: frac:[[מונה, מכנה], [מונה, מכנה]] עם "=" באמצע, מיושר ל-eqX. fracStrikes:[[שבר, 'num'|'den', מתו, אורך]]
+function fracRow(t, r, y, size, eqX, a) {
+  const fs = size * 0.9, eqW = mw(' = ', fs);
+  const ws = r.frac.map(([n, d]) => Math.max(mw(n, fs), mw(d, fs)) + 40);
+  const cxs = [eqX - eqW / 2 - ws[0] / 2, eqX + eqW / 2 + ws[1] / 2];
+  ctx.save(); ctx.globalAlpha = clamp(a * 1.5);
+  r.frac.forEach(([n, d], i) => {
+    const cx = cxs[i], col = r.colors ? r.colors[i] : '#fff';
+    const parts = r.numSegs && r.numSegs[i];
+    if (parts) segLine(parts, cx, y - fs * 0.62, fs, 1); else txt(n, cx, y - fs * 0.62, fs, col, { ltr: true });
+    ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = fs * 0.08; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(cx - ws[i] / 2 + 8, y); ctx.lineTo(cx + ws[i] / 2 - 8, y); ctx.stroke(); ctx.restore();
+    txt(d, cx, y + fs * 0.66, fs, (r.denColors && r.denColors[i]) || r.denColor || COL.x, { ltr: true });
+  });
+  txt('=', eqX, y, fs, '#fff', { ltr: true });
+  ctx.restore();
+  (r.fracStrikes || []).forEach(([i, where, f, n], k) => {
+    const s0 = where === 'num' ? r.frac[i][0] : r.frac[i][1], yy = where === 'num' ? y - fs * 0.62 : y + fs * 0.66;
+    const sx = cxs[i] - mw(s0, fs) / 2 + mw(s0.slice(0, f), fs), sw = mw(s0.substr(f, n), fs);
+    const at = (r.strikeAt ?? r.at + 1.0) + k * 0.4;
+    strike(sx, yy, sw, fs, easeOut(prog(t, at, 0.45)), r.strikeColor || COL.x);
+    // ה-1 נכתב מעל הספרה שבמונה ומתחת לספרה שבמכנה — לא בצד, כדי שלא ייראה כמו חזקה
+    if (r.strikeLabel) txt(r.strikeLabel, sx + sw / 2, where === 'num' ? yy - fs * 0.78 : yy + fs * 0.8, fs * 0.5, r.strikeColor || COL.x, { ltr: true, alpha: easeOut(prog(t, at + 0.55, 0.3)) });
+  });
+}
+const _steps = steps;
+STYLES.steps = (t, p) => {
+  _steps(t, p);
+  (p.notes || []).forEach(n => txt(n.t, W / 2, n.y, fit(n.t, n.size || 60), n.color || COL.yellow, { ltr: !HEB.test(n.t), alpha: easeOut(prog(t, n.at, 0.4)) }));
+};
