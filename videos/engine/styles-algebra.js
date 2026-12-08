@@ -256,3 +256,56 @@ window.draw = (T) => {
     acc += s.duration;
   }
 };
+
+// ---------- פתרון כמו במחברת: משוואה, הצהרת כוונות עם "/" בצד, וקו מתחת ----------
+// params: title, eqX (מיקום ה"=" — כל השורות מיושרות לפיו), rows:[{t, segs, at, decl, declColor, mark:[from,len], markColor, box}]
+function steps(t, p) {
+  boardBg(); header(p, t, true);
+  const size = p.size || 96, eqX = p.eqX || 485, declX = p.declX || 830, gap = p.gap || 250;
+  (p.rows || []).forEach((r, i) => {
+    const y = (p.y0 || 760) + i * gap, at = r.at;
+    const a = prog(t, at, 0.45);
+    if (a <= 0) return;
+    const ie = r.t.indexOf(' = ');
+    const x0 = eqX - mw(r.t.slice(0, ie), size) - mw(' =', size) / 2 - mw(' ', size) / 2;
+    const xc = x0 + mw(r.t, size) / 2;
+    // סימון: קו צבעוני עבה מתחת לאיבר שמטפלים בו (לא מסגרת — כדי שלא תיגע באותיות שליד)
+    if (r.mark) {
+      const m = easeOut(prog(t, at + 0.6, 0.45));
+      if (m > 0) {
+        const mx = x0 + mw(r.t.slice(0, r.mark[0]), size), mwid = mw(r.t.substr(r.mark[0], r.mark[1]), size);
+        ctx.save(); ctx.strokeStyle = r.markColor || COL.n; ctx.lineWidth = 14; ctx.lineCap = 'round';
+        ctx.shadowColor = r.markColor || COL.n; ctx.shadowBlur = 16;
+        ctx.beginPath(); ctx.moveTo(mx + 6, y + size * 0.62); ctx.lineTo(mx + 6 + (mwid - 12) * m, y + size * 0.62); ctx.stroke(); ctx.restore();
+      }
+    }
+    const sc = 0.75 + 0.25 * easeBack(a) * (r.box ? 1 + 0.12 * Math.sin(Math.PI * prog(t, at + 0.35, 0.5)) : 1);
+    ctx.save(); ctx.translate(xc, y); ctx.scale(sc, sc); ctx.translate(-xc, -y);
+    if (r.box) {
+      const bw = mw(r.t, size) + 70;
+      ctx.save(); ctx.globalAlpha = clamp(a); ctx.strokeStyle = COL.green; ctx.lineWidth = 10; ctx.fillStyle = 'rgba(61,220,132,.15)';
+      rrect(xc - bw / 2, y - size * 0.75, bw, size * 1.5, 30); ctx.fill(); ctx.stroke(); ctx.restore();
+    }
+    if (r.segs) segLine(r.segs, xc, y, size, clamp(a * 1.5), r.box ? 'rgba(255,209,102,.7)' : null);
+    else txt(r.t, xc, y, size, r.box ? COL.green : '#fff', { ltr: true, alpha: clamp(a * 1.5) });
+    ctx.restore();
+    // הצהרת כוונות
+    if (r.decl) {
+      const d = easeBack(prog(t, at + 1.0, 0.45));
+      if (d > 0) {
+        const c = r.declColor || COL.n, dw = mw(r.decl, size * 0.8) + 40;
+        ctx.save(); ctx.globalAlpha = clamp(d); ctx.translate(declX, y); ctx.scale(d, d);
+        ctx.fillStyle = c + '2e'; rrect(-dw / 2, -size * 0.55, dw, size * 1.1, 22); ctx.fill(); ctx.restore();
+        ctx.save(); ctx.translate(declX, y); ctx.scale(d, d);
+        txt(r.decl, 0, 0, size * 0.8, c, { ltr: true, alpha: clamp(d) }); ctx.restore();
+      }
+      // קו מתחת לשורה
+      const u = easeOut(prog(t, at + 1.7, 0.6));
+      if (u > 0) {
+        ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(950, y + gap / 2 - 10); ctx.lineTo(950 - 860 * u, y + gap / 2 - 10); ctx.stroke(); ctx.restore();
+      }
+    }
+  });
+}
+STYLES.steps = steps;
